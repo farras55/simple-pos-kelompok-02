@@ -7,12 +7,19 @@ use App\Models\Product;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class ApiTransactionTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
 
     private function payload(): array
     {
@@ -108,5 +115,23 @@ class ApiTransactionTest extends TestCase
         $this->getJson("/api/v1/transactions/{$transaction->id}")
             ->assertOk()
             ->assertJsonPath('data.id', $transaction->id);
+    }
+
+    public function test_expired_token_is_rejected(): void
+    {
+        Carbon::setTestNow(now());
+
+        $user = User::factory()->create();
+        $plainTextToken = $user->createToken(
+            'mobile-kasir',
+            ['products:read'],
+            now()->addHour()
+        )->plainTextToken;
+
+        Carbon::setTestNow(now()->addHours(2));
+
+        $this->withToken($plainTextToken)
+            ->getJson('/api/v1/products')
+            ->assertUnauthorized();
     }
 }
